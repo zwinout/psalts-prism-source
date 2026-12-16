@@ -123,6 +123,31 @@ local function hideArt(frame)
     end
 end
 
+-- API.Text's "head" size, read back from a probe so the title follows the player's text
+-- scale. 15 is API.Text's "head" size when the probe is unavailable.
+local function headSize(frame, api)
+    local create = type(api) == "table" and api.Text or nil
+    if type(create) ~= "function" then
+        return nil
+    end
+    local ok, probe = pcall(create, frame, "head")
+    if not ok or type(probe) ~= "table" then
+        return nil
+    end
+    local get = probe.GetFont
+    local size = nil
+    if type(get) == "function" then
+        local read, _, height = pcall(get, probe)
+        if read then
+            size = height
+        end
+    end
+    if type(probe.Hide) == "function" then
+        pcall(probe.Hide, probe)
+    end
+    return type(size) == "number" and size or nil
+end
+
 local function titleFont(frame)
     local container = frame.TitleContainer
     local text = type(container) == "table" and container.TitleText
@@ -131,7 +156,7 @@ local function titleFont(frame)
     end
     local font = ns.API.Font()
     if type(font) == "string" then
-        text:SetFont(font, 15)
+        text:SetFont(font, headSize(frame, ns.API) or 15)
     end
     local colors = ns.API.Colors()
     local title = type(colors) == "table" and colors.TITLE

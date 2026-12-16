@@ -1,0 +1,39 @@
+## Interface: 16001
+## Title: Psalt's Prism (DaylightUI Plugin)
+## Notes: DaylightUI-native integration for other addons. Everything is off until you turn it on in /dui.
+## Author: Psalt
+## Version: 0.0.0
+## IconTexture: Interface\AddOns\PsaltsPrism\Media\prism.png
+## Category: DaylightUI Plugins
+## Group: PsaltsPrism
+## Dependencies: DaylightUI
+## OptionalDeps: QuestChain, BtWQuests, BtWQuestsClassic, ClassCodex, ForeverLevelingBiS, GloweyGear, QuestieDB
+## X-License: GPL-3.0-or-later
+## X-Website: https://github.com/zwinout/psalts-prism-source
+## X-Curse-Project-ID: 1875393
+
+Changelog.lua
+Core.lua
+Overlaps.lua
+Modules\ClassCodex\Data.lua
+Modules\ClassCodex\Sidebar.lua
+Modules\ClassCodex\Overlay.lua
+Modules\ClassCodex\Module.lua
+Modules\Drops\Data.lua
+Modules\Drops\Module.lua
+Modules\Glowey\Data.lua
+Modules\Glowey\Sync.lua
+Modules\Glowey\Module.lua
+Modules\Overlaps.lua
+Modules\Quests\Data.lua
+Modules\Quests\Pane.lua
+Modules\Quests\Menus.lua
+Modules\Quests\Tags.lua
+Modules\Quests\Giver.lua
+Modules\Quests\Module.lua
+Modules\Givers\Data.lua
+Modules\Givers\Module.lua
+Modules\Tooltips\Data.lua
+Modules\Tooltips\Module.lua
+Modules\Travel\Data.lua
+Modules\Travel\Module.lua

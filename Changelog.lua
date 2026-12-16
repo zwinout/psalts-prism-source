@@ -2,19 +2,16 @@
 local _, ns = ...
 
 ns.Changelog = {
-    version = "1.0.0",
+    version = "1.1.0",
     date = "2026-12-16",
     sections = {
         {
-            label = "Bug Fixes",
+            label = "Features",
             items = {
-                "daylightui: guard tooltip hides by owner on remaining leave handlers",
-                "daylightui: harden data safety and module lifecycle",
-                "glowey: read hand damage and attack speed from their own APIs",
-                "quests: guard tooltip hides by owner on remaining leave handlers",
-                "quests: make QuestChain panel ownership explicit and safe",
+                "travel: add right-click action menus to pane rows",
+                "volume: add minimap volume controls",
             },
         },
-        { label = "Miscellaneous", items = { "release: prepare 1.0.0" } },
+        { label = "Bug Fixes", items = { "classcodex: read the panel title size from DaylightUI's text token" } },
     },
 }

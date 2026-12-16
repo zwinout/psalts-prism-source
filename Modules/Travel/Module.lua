@@ -58,7 +58,7 @@ local slideAnimating = false
 
 local dockNow = nil
 
-local ensureBuilt, apply, stop, openRow, runAction, setOpen, Refresh
+local ensureBuilt, apply, stop, openRow, openRowMenu, runAction, setOpen, Refresh
 
 function T.Pane()
     return root
@@ -318,12 +318,14 @@ function ensureBuilt()
         rowsByKey[spec.key] = row
         row:SetPoint("TOPLEFT", body, "TOPLEFT", 0, -(ROW_TOP + (index - 1) * ROW_H))
         row:SetSize(PANE_W, ROW_H)
+        row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
         row.key, row.folder, row.label = spec.key, spec.addon, spec.label
         row.owner = row
         row.nameText = spec.label
         row.statusText = ""
         row.loaded = false
         row.canOpen = false
+        row.hasMenu = false
         row.actionKind = nil
         row.actionKind2 = nil
         row.hosting = nil
@@ -372,8 +374,12 @@ function ensureBuilt()
         actionLink2:Hide()
         row.actionLink2 = actionLink2
 
-        row:SetScript("OnClick", function(self)
-            openRow(self)
+        row:SetScript("OnClick", function(self, button)
+            if button == "RightButton" then
+                openRowMenu(self)
+            else
+                openRow(self)
+            end
         end)
         row:SetScript("OnEnter", function(self)
             API.Light(self.light, true, true)
@@ -382,12 +388,17 @@ function ensureBuilt()
                 GameTooltip:AddLine(self.nameText)
                 if self.loaded ~= true then
                     GameTooltip:AddLine("Not loaded.")
-                elseif self.canOpen == true then
-                    GameTooltip:AddLine("Click to open.")
-                end
-                local status = self.statusText
-                if type(status) == "string" and status ~= "" then
-                    GameTooltip:AddLine(status)
+                else
+                    local status = self.statusText
+                    if type(status) == "string" and status ~= "" then
+                        GameTooltip:AddLine(status)
+                    end
+                    if self.canOpen == true then
+                        GameTooltip:AddLine("Click to open or close.")
+                    end
+                    if self.hasMenu == true then
+                        GameTooltip:AddLine("Right-click for actions.")
+                    end
                 end
                 GameTooltip:Show()
             end
@@ -618,6 +629,42 @@ local function slash(key, text)
     return ok
 end
 
+local HOST_ACTION = { llpnHost = true, magetunnelHost = true, liminalLinkHost = true }
+local HOST_ACTION2 = { layerHost = true, layerSwapHost = true }
+
+local function swapActionSlot(row)
+    if row.actionKind == "layerSwap" or row.actionKind == "layerSwapSwap" then
+        return 1
+    end
+    return nil
+end
+
+local function hostActionSlot(row)
+    if HOST_ACTION[row.actionKind] then
+        return 1, row.hosting == true
+    end
+    if HOST_ACTION2[row.actionKind2] then
+        return 2, row.hosting2 == true
+    end
+    return nil
+end
+
+local function hasRulesetAction(row)
+    return row.key == "magetunnel" and hasSlash("LIMINAL")
+end
+
+local function hasOptionsAction(row)
+    return row.key == "liminalLink" and hasSlash("LIMINALLINK")
+end
+
+local function rowHasMenu(row)
+    return row.canOpen == true
+        or swapActionSlot(row) ~= nil
+        or hostActionSlot(row) ~= nil
+        or hasRulesetAction(row)
+        or hasOptionsAction(row)
+end
+
 -- C_AddOns.IsAddOnLoaded returns loadedOrLoading, loaded. Read the second value
 -- when the client supplies it, else the first; absent API falls back to whether
 -- the addon's shared table is present.
@@ -786,6 +833,7 @@ function Refresh()
         local loaded = addonLoaded(row.folder, addonPresent(row.key))
         row.loaded = loaded
         row.canOpen = false
+        row.hasMenu = false
         row.actionKind = nil
         row.actionKind2 = nil
         row.hosting = nil
@@ -908,6 +956,7 @@ function Refresh()
                     row.actionLink2.SetLabel(actionLabel2)
                     row.actionLink2:Show()
                 end
+                row.hasMenu = rowHasMenu(row)
             end
         end
     end
@@ -1020,6 +1069,56 @@ function runAction(row, slot)
             Refresh()
         end
     end
+end
+
+function openRowMenu(row)
+    if type(row) ~= "table" or not active or not db or row.loaded ~= true then
+        return
+    end
+    if type(API.Menu) ~= "function" then
+        return
+    end
+    Refresh()
+    local keys, values = {}, {}
+    if row.canOpen == true then
+        keys[#keys + 1] = "open"
+        values.open = "Open"
+    end
+    local swapSlot = swapActionSlot(row)
+    if swapSlot ~= nil then
+        keys[#keys + 1] = "swap"
+        values.swap = "Swap layer"
+    end
+    local hostSlot, hosting = hostActionSlot(row)
+    if hostSlot ~= nil then
+        keys[#keys + 1] = "host"
+        values.host = hosting and "Stop hosting" or "Start hosting"
+    end
+    if hasRulesetAction(row) then
+        keys[#keys + 1] = "ruleset"
+        values.ruleset = "Choose ruleset"
+    end
+    if hasOptionsAction(row) then
+        keys[#keys + 1] = "options"
+        values.options = "Open options"
+    end
+    if #keys == 0 then
+        return
+    end
+    API.Menu(row, keys, values, nil, function(key)
+        if key == "open" then
+            openRow(row)
+        elseif key == "swap" then
+            runAction(row, swapSlot)
+            Refresh()
+        elseif key == "host" then
+            runAction(row, hostSlot)
+        elseif key == "ruleset" then
+            slash("LIMINAL", "ruleset")
+        elseif key == "options" then
+            slash("LIMINALLINK", "options")
+        end
+    end, nil, { atCursor = true })
 end
 
 local function stopTicker()
@@ -1492,9 +1591,11 @@ ns.TravelOptions = {
                             label = "Rows: Layer Anarchy, LayerSwap, LLPN, Liminal Passage, Magetunnel and "
                                 .. "Liminal Link. Reorder them under Pane row order. Only addons that are loaded "
                                 .. "get a row, and the pane sizes itself to fit them; with none loaded it shows a "
-                                .. "short note. Rows show the status each addon exposes and open its own window. "
-                                .. "Layer Anarchy and LayerSwap add Swap and a Host/Stop toggle; LLPN, Magetunnel "
-                                .. "and Liminal Link also toggle hosting.",
+                                .. "short note. Click a row to open or close that addon's window; right-click a row "
+                                .. "for its action menu. Rows show the status each addon exposes. Layer Anarchy and "
+                                .. "LayerSwap add Swap and a Host/Stop toggle; LLPN, Magetunnel and Liminal Link "
+                                .. "also toggle hosting. Magetunnel's menu opens its ruleset picker; Liminal "
+                                .. "Link's menu opens its options.",
                         },
                         {
                             type = "text",

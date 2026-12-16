@@ -24,6 +24,8 @@ Modules\Drops\Module.lua
 Modules\Glowey\Data.lua
 Modules\Glowey\Sync.lua
 Modules\Glowey\Module.lua
+Modules\Volume\Data.lua
+Modules\Volume\Module.lua
 Modules\Overlaps.lua
 Modules\Quests\Data.lua
 Modules\Quests\Pane.lua

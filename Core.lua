@@ -22,6 +22,7 @@ ns.MODULE_QUESTS = "PsaltsPrismQuests"
 ns.MODULE_TOOLTIPS = "PsaltsPrismTooltips"
 ns.MODULE_CLASSCODEX = "PsaltsPrismClassCodex"
 ns.MODULE_WEIGHTS = "PsaltsPrismGearWeights"
+ns.MODULE_VOLUME = "PsaltsPrismVolume"
 ns.MODULE_DROPS = "PsaltsPrismDrops"
 ns.MODULE_GIVERS = "PsaltsPrismGivers"
 ns.MODULE_TRAVEL = "PsaltsPrismTravel"
@@ -121,7 +122,8 @@ local aboutItems = {
     {
         type = "text",
         label = "DaylightUI-native integration for other addons: quest chains, tooltips, drop rates, "
-            .. "quest giver tooltips, a class codex and gear weights. Every feature is off until you turn it on.",
+            .. "quest giver tooltips, a class codex, gear weights and minimap volume. "
+            .. "Every feature is off until you turn it on.",
     },
     { type = "text", label = versionLine },
 }
@@ -130,7 +132,7 @@ local aboutItems = {
 aboutItems[#aboutItems + 1] = {
     type = "text",
     label = "The Features page lists every module with a button to open it. /prism opens Features; add "
-        .. "quests, tooltips, givers, classcodex, weights, travel, overlaps or about to open another.",
+        .. "quests, tooltips, givers, classcodex, weights, volume, travel, overlaps or about to open another.",
 }
 aboutItems[#aboutItems + 1] = {
     type = "button",
@@ -202,6 +204,12 @@ local featureItems = {
         "gear weights stat weights glowey forever leveling bis custom spec"
     ),
     moduleButton(
+        ns.MODULE_VOLUME,
+        "Minimap volume",
+        "Modifier + scroll over the minimap changes volume; modifier + middle-click toggles music.",
+        "minimap volume sound audio music scroll wheel master speaker"
+    ),
+    moduleButton(
         ns.MODULE_OVERLAPS,
         "Overlaps",
         "Lists addons doing the same job and lets you choose which one to use.",
@@ -234,8 +242,8 @@ local featureItems = {
 }
 
 -- pageOrder orders the plugin section alphabetically after Features:
--- About, Changelog, Class Codex, Drop rates, Gear Weights, Overlaps,
--- Quest Chains, Quest givers, Spell tooltips, Travel & layers.
+-- About, Changelog, Class Codex, Drop rates, Gear Weights, Minimap volume,
+-- Overlaps, Quest Chains, Quest givers, Spell tooltips, Travel & layers.
 DUI:RegisterModule(ns.MODULE_ABOUT, {
     plugin = ADDON,
     label = "About",
@@ -300,6 +308,8 @@ local function command(msg)
         API.OpenOptions(ns.MODULE_CLASSCODEX .. ".main")
     elseif msg == "weights" then
         API.OpenOptions(ns.MODULE_WEIGHTS .. ".main")
+    elseif msg == "volume" then
+        API.OpenOptions(ns.MODULE_VOLUME .. ".main")
     elseif msg == "travel" then
         API.OpenOptions(ns.MODULE_TRAVEL .. ".main")
     elseif msg == "overlaps" then
@@ -311,7 +321,7 @@ local function command(msg)
     else
         ns.Print(
             "/prism, /prism features, /prism quests, /prism tooltips, /prism givers, /prism classcodex, "
-                .. "/prism weights, /prism travel, /prism overlaps, /prism about"
+                .. "/prism weights, /prism volume, /prism travel, /prism overlaps, /prism about"
         )
     end
 end

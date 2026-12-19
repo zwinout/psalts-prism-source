@@ -19,6 +19,9 @@ local PANE_W, PANE_H = 210, 306
 local TAB_W, TAB_H = 14, 34
 local TUCK = 2
 local ROW_TOP, ROW_H = 56, 40
+local ACTIVITY_ROW_H = 52
+local LAYER_STATUS_SEP = " \194\183 "
+local TICK_SECONDS = 0.25
 local DOCK_GAP = 1
 local SLIDE_TIME = 0.2
 local TAB_SIDES = { left = true, right = true, top = true, bottom = true }
@@ -323,6 +326,8 @@ function ensureBuilt()
         row.owner = row
         row.nameText = spec.label
         row.statusText = ""
+        row.activityText = ""
+        row.height = ROW_H
         row.loaded = false
         row.canOpen = false
         row.hasMenu = false
@@ -346,6 +351,11 @@ function ensureBuilt()
         row.status = API.Text(row, "tiny", "LEFT")
         row.status:SetPoint("TOPLEFT", row, "TOPLEFT", 10, -21)
         row.status:SetWidth(PANE_W - 84)
+
+        row.activity = API.Text(row, "tiny", "LEFT")
+        row.activity:SetPoint("TOPLEFT", row, "TOPLEFT", 10, -33)
+        row.activity:SetWidth(PANE_W - 20)
+        row.activity:Hide()
 
         local openLink = API.Link(row, 11)
         openLink:SetPoint("TOPRIGHT", row, "TOPRIGHT", -8, -3)
@@ -392,6 +402,10 @@ function ensureBuilt()
                     local status = self.statusText
                     if type(status) == "string" and status ~= "" then
                         GameTooltip:AddLine(status)
+                    end
+                    local activity = self.activityText
+                    if type(activity) == "string" and activity ~= "" then
+                        GameTooltip:AddLine(activity)
                     end
                     if self.canOpen == true then
                         GameTooltip:AddLine("Click to open or close.")
@@ -749,6 +763,184 @@ local function zoneID()
     return nil
 end
 
+local function frameShown(frame)
+    if type(frame) ~= "table" then
+        return false
+    end
+    local isShown = frame.IsShown
+    if type(isShown) ~= "function" then
+        return false
+    end
+    local ok, shown = pcall(isShown, frame)
+    return ok and shown == true
+end
+
+-- GetRegions and GetChildren return every object as a separate value in the
+-- client; tests and stubs may hand back one table. Accept both shapes.
+local function returnedObjects(results)
+    local objects = {}
+    local second = results[2]
+    if #results == 2 and type(second) == "table" and type(second.GetObjectType) ~= "function" then
+        for _, object in ipairs(second) do
+            objects[#objects + 1] = object
+        end
+    else
+        for index = 2, #results do
+            objects[#objects + 1] = results[index]
+        end
+    end
+    return objects
+end
+
+local function fontEntries(frame)
+    local getRegions = type(frame) == "table" and frame.GetRegions or nil
+    if type(getRegions) ~= "function" then
+        return nil
+    end
+    local results = { pcall(getRegions, frame) }
+    if results[1] ~= true then
+        return nil
+    end
+    local entries = {}
+    for _, region in ipairs(returnedObjects(results)) do
+        if type(region) == "table" then
+            local getType = region.GetObjectType
+            if type(getType) == "function" then
+                local typeOk, objectType = pcall(getType, region)
+                if not typeOk then
+                    return nil
+                end
+                if objectType == "FontString" then
+                    local getText = region.GetText
+                    if type(getText) == "function" then
+                        local textOk, text = pcall(getText, region)
+                        if not textOk then
+                            return nil
+                        end
+                        if type(text) == "string" and not ns.IsSecret(text) then
+                            entries[#entries + 1] = { region = region, text = text }
+                        end
+                    end
+                end
+            end
+        end
+    end
+    return entries
+end
+
+local function fontTexts(frame)
+    local entries = fontEntries(frame)
+    if not entries then
+        return nil
+    end
+    local texts = {}
+    for index, entry in ipairs(entries) do
+        texts[index] = entry.text
+    end
+    return texts
+end
+
+local function regionBottom(region)
+    if type(region) ~= "table" then
+        return nil
+    end
+    local getBottom = region.GetBottom
+    if type(getBottom) ~= "function" then
+        return nil
+    end
+    local ok, bottom = pcall(getBottom, region)
+    if ok and plainNumber(bottom) then
+        return bottom
+    end
+    return nil
+end
+
+local function layerActivity()
+    local box = _G.LayerAnarchyBox
+    if type(box) ~= "table" then
+        return nil
+    end
+    if frameShown(box) then
+        local entries = fontEntries(box)
+        if not entries or #entries > 2 then
+            return nil
+        end
+        local live = {}
+        for _, entry in ipairs(entries) do
+            if entry.text ~= "" then
+                live[#live + 1] = entry
+            end
+        end
+        if #live == 0 then
+            return nil
+        end
+        if #live == 1 then
+            return live[1].text
+        end
+        local firstBottom = regionBottom(live[1].region)
+        local secondBottom = regionBottom(live[2].region)
+        if firstBottom == nil or secondBottom == nil or firstBottom == secondBottom then
+            return nil
+        end
+        if firstBottom < secondBottom then
+            return live[1].text
+        end
+        return live[2].text
+    end
+    local getParent = box.GetParent
+    if type(getParent) ~= "function" then
+        return nil
+    end
+    local parentOk, parent = pcall(getParent, box)
+    if not parentOk or type(parent) ~= "table" then
+        return nil
+    end
+    local getChildren = parent.GetChildren
+    if type(getChildren) ~= "function" then
+        return nil
+    end
+    local childResults = { pcall(getChildren, parent) }
+    if childResults[1] ~= true then
+        return nil
+    end
+    local matched = nil
+    for _, child in ipairs(returnedObjects(childResults)) do
+        if type(child) == "table" and child ~= box and frameShown(child) then
+            local getType = child.GetObjectType
+            if type(getType) == "function" then
+                local typeOk, objectType = pcall(getType, child)
+                if not typeOk then
+                    return nil
+                end
+                if objectType == "Button" then
+                    local texts = fontTexts(child)
+                    if not texts then
+                        return nil
+                    end
+                    local hits = 0
+                    local status = nil
+                    for _, text in ipairs(texts) do
+                        if type(text) == "string" and string.sub(text, 1, #LAYER_STATUS_SEP) == LAYER_STATUS_SEP then
+                            hits = hits + 1
+                            status = string.sub(text, #LAYER_STATUS_SEP + 1)
+                        end
+                    end
+                    if hits == 1 then
+                        if matched ~= nil then
+                            return nil
+                        end
+                        matched = status
+                    end
+                end
+            end
+        end
+    end
+    if matched == nil or matched == "" then
+        return nil
+    end
+    return matched
+end
+
 local function realmName()
     local ok, value = pcall(GetRealmName)
     if ok and plainString(value) then
@@ -829,6 +1021,7 @@ function Refresh()
     end
 
     local shownRows = 0
+    local y = ROW_TOP
     for _, row in ipairs(rows) do
         local loaded = addonLoaded(row.folder, addonPresent(row.key))
         row.loaded = loaded
@@ -840,6 +1033,10 @@ function Refresh()
         row.hosting2 = nil
         row.nameText = row.label
         row.statusText = ""
+        row.activityText = ""
+        row.activity:SetText("")
+        row.activity:Hide()
+        row.height = ROW_H
         row.name:SetText(row.label)
         row.openLink:Hide()
         row.actionLink:Hide()
@@ -849,10 +1046,8 @@ function Refresh()
             row:Hide()
         else
             shownRows = shownRows + 1
-            row:ClearAllPoints()
-            row:SetPoint("TOPLEFT", body, "TOPLEFT", 0, -(ROW_TOP + (shownRows - 1) * ROW_H))
-            row:Show()
             local statusText, tone = nil, nil
+            local activity = nil
             local fallbackText, fallbackTone = nil, nil
             local openAction = false
             local actionKind, actionLabel, hosting = nil, nil, nil
@@ -872,6 +1067,7 @@ function Refresh()
                 if statusText ~= nil then
                     tone = "label"
                 end
+                activity = layerActivity()
                 fallbackText, fallbackTone = "No layer data", "off"
             elseif row.key == "llpn" then
                 local llpn = _G.LLPN
@@ -940,6 +1136,13 @@ function Refresh()
                 row.status:SetText(statusText)
                 paint(row.name, "value", colors)
                 paint(row.status, tone, colors)
+                if activity ~= nil then
+                    row.activityText = activity
+                    row.activity:SetText(activity)
+                    paint(row.activity, "value", colors)
+                    row.activity:Show()
+                    row.height = ACTIVITY_ROW_H
+                end
                 if openAction then
                     row.canOpen = true
                     row.openLink:Show()
@@ -958,6 +1161,11 @@ function Refresh()
                 end
                 row.hasMenu = rowHasMenu(row)
             end
+            row:ClearAllPoints()
+            row:SetPoint("TOPLEFT", body, "TOPLEFT", 0, -y)
+            row:SetSize(PANE_W, row.height)
+            row:Show()
+            y = y + row.height
         end
     end
 
@@ -965,7 +1173,7 @@ function Refresh()
     if shownRows == 0 then
         height = ROW_TOP + EMPTY_H
     else
-        height = ROW_TOP + shownRows * ROW_H + ROW_BOTTOM_PAD
+        height = y + ROW_BOTTOM_PAD
     end
     if emptyText then
         emptyText:SetShown(shownRows == 0)
@@ -1148,7 +1356,7 @@ local function startTicker()
     if type(newTicker) ~= "function" then
         return
     end
-    local ok, started = pcall(newTicker, 1, tick)
+    local ok, started = pcall(newTicker, TICK_SECONDS, tick)
     if ok and type(started) == "table" then
         ticker = started
     end
@@ -1592,18 +1800,24 @@ ns.TravelOptions = {
                                 .. "Liminal Link. Reorder them under Pane row order. Only addons that are loaded "
                                 .. "get a row, and the pane sizes itself to fit them; with none loaded it shows a "
                                 .. "short note. Click a row to open or close that addon's window; right-click a row "
-                                .. "for its action menu. Rows show the status each addon exposes. Layer Anarchy and "
-                                .. "LayerSwap add Swap and a Host/Stop toggle; LLPN, Magetunnel and Liminal Link "
-                                .. "also toggle hosting. Magetunnel's menu opens its ruleset picker; Liminal "
-                                .. "Link's menu opens its options.",
+                                .. "for its action menu. Rows show the status each addon exposes. While Layer "
+                                .. "Anarchy's box or minimized bar is visible, its row also shows its live activity "
+                                .. "line beneath the layer (hosting, inviting, guest joined or moved, outcome, "
+                                .. "searching, asking, invite, joining, group, moved); when its window is hidden or "
+                                .. "its layout is unavailable, the row shows only the layer and actions. Layer "
+                                .. "Anarchy and LayerSwap add Swap and a Host/Stop toggle; LLPN, Magetunnel and "
+                                .. "Liminal Link also toggle hosting. Magetunnel's menu opens its ruleset picker; "
+                                .. "Liminal Link's menu opens its options.",
                         },
                         {
                             type = "text",
-                            label = "Live status reads each addon's shared table or saved data when present. If a "
-                                .. "future addon version changes that data, its row falls back to Open panel or "
-                                .. "Unavailable; the pane never writes to another addon's saved variables. The "
-                                .. "pane and button follow the game's UI scale and DaylightUI's Daylight UI scale; "
-                                .. "text also follows DaylightUI's text scale.",
+                            label = "Live status otherwise reads each addon's shared table or saved data when "
+                                .. "present. Layer Anarchy's activity line is mirrored from its own visible box or "
+                                .. "minimized bar through public frame APIs without hooks or writes. If a future "
+                                .. "addon version changes that data or layout, its row falls back to Open panel, "
+                                .. "Unavailable or the layer-only status; the pane never writes to another addon's "
+                                .. "saved variables. The pane and button follow the game's UI scale and DaylightUI's "
+                                .. "Daylight UI scale; text also follows DaylightUI's text scale.",
                         },
                     },
                 },
